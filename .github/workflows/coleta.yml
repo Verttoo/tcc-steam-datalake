@@ -1,0 +1,75 @@
+# Coleta da camada bronze no GitHub Actions.
+# Os dados vão para um bucket S3 (configurado nos secrets), nunca para o repositório.
+#
+# Secrets necessários (Settings > Secrets and variables > Actions):
+#   S3_BUCKET, S3_ENDPOINT, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+# Variável opcional (aba Variables): S3_REGIAO (padrão "auto", que serve para o Cloudflare R2)
+#
+# Horários em UTC. O GitHub pode atrasar ou pular execuções agendadas em horários de pico,
+# por isso os minutos fogem da hora cheia.
+
+name: Coleta Steam
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # de hora em hora: jogadores simultâneos
+    - cron: "23 6 * * *"   # diária, 03:23 em Brasília: em breve, detalhes e reviews
+    - cron: "41 9 1 * *"   # mensal: mantém os agendamentos ativos (ver job manter_ativo)
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "O que coletar"
+        type: choice
+        options: [jogadores, diaria, em_breve, detalhes, reviews]
+        default: jogadores
+
+permissions:
+  contents: read
+
+jobs:
+  coletar:
+    if: github.event.schedule != '41 9 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    concurrency:
+      # Não deixa duas coletas do mesmo modo rodarem ao mesmo tempo
+      group: coleta-${{ github.event.schedule == '17 * * * *' && 'jogadores' || github.event.schedule == '23 6 * * *' && 'diaria' || inputs.modo }}
+      cancel-in-progress: false
+    env:
+      MODO: ${{ github.event.schedule == '17 * * * *' && 'jogadores' || github.event.schedule == '23 6 * * *' && 'diaria' || inputs.modo }}
+      S3_BUCKET: ${{ secrets.S3_BUCKET }}
+      S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
+      S3_REGIAO: ${{ vars.S3_REGIAO || 'auto' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Conferir configuração do bucket
+        run: |
+          if [ -z "$S3_BUCKET" ]; then
+            echo "::error::Secret S3_BUCKET não configurado. Sem ele os dados ficariam só na máquina temporária e seriam perdidos."
+            exit 1
+          fi
+
+      - name: Coletar (${{ env.MODO }})
+        run: python coletor.py "$MODO"
+
+  # O GitHub desativa agendamentos de repositórios públicos sem atividade por 60 dias.
+  # Reativar o workflow pela API uma vez por mês evita que a coleta pare sozinha antes de maio.
+  manter_ativo:
+    if: github.event.schedule == '41 9 1 * *'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow enable coleta.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
