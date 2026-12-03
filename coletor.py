@@ -67,10 +67,16 @@ class ArmazenamentoS3:
 
     def __init__(self, bucket, endpoint=None, regiao=None):
         import boto3  # só é necessário quando se usa S3
+        from botocore.config import Config
         self.bucket = bucket
         self.endpoint = endpoint
+        # Desde o boto3 1.36 o cliente envia checksums por padrão, o que alguns provedores
+        # compatíveis com S3 (como o Cloudflare R2) recusam. "when_required" volta ao comportamento antigo.
+        config = Config(request_checksum_calculation="when_required",
+                        response_checksum_validation="when_required",
+                        retries={"max_attempts": 5, "mode": "standard"})
         self.cliente = boto3.client("s3", endpoint_url=endpoint or None,
-                                    region_name=regiao or "auto")
+                                    region_name=regiao or "auto", config=config)
 
     def descricao(self):
         return f"bucket s3://{self.bucket}" + (f" em {self.endpoint}" if self.endpoint else "")
