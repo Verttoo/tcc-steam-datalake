@@ -119,9 +119,19 @@ def criar_armazenamento():
     try:
         return ArmazenamentoS3(bucket, endpoint, (os.getenv("S3_REGIAO") or "").strip())
     except ValueError as e:
-        # O valor não é exibido de propósito: no Actions ele vem de um secret
-        sys.exit(f"S3_ENDPOINT inválido ({e.__class__.__name__}). Ele deve ter o formato "
-                 "https://<id-da-conta>.r2.cloudflarestorage.com, sem espaços.")
+        # O valor não é exibido de propósito: no Actions ele vem de um secret.
+        # Só características que ajudam a achar o erro sem revelar o endereço.
+        bruto = os.getenv("S3_ENDPOINT") or ""
+        sys.exit(
+            f"S3_ENDPOINT inválido ({e.__class__.__name__}). Formato esperado: "
+            "https://<id-da-conta>.r2.cloudflarestorage.com\n"
+            f"  diagnóstico: {len(bruto)} caracteres; "
+            f"começa com https:// = {endpoint.startswith('https://')}; "
+            f"'://' aparece {endpoint.count('://')} vez(es); "
+            f"termina em .r2.cloudflarestorage.com = {endpoint.endswith('.r2.cloudflarestorage.com')}; "
+            f"tem espaço no meio = {' ' in endpoint}; "
+            f"tem barra depois do domínio = {'/' in endpoint.split('://', 1)[-1]}; "
+            f"só caracteres comuns = {all(c.isalnum() or c in ':/.-_' for c in endpoint)}")
 
 
 armazenamento = None  # definido em main()
