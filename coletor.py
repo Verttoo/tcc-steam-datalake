@@ -93,11 +93,35 @@ class ArmazenamentoS3:
         return obj["Body"].read().decode("utf-8")
 
 
+def normalizar_endpoint(endpoint, bucket):
+    """Corrige os erros mais comuns ao copiar o endpoint do painel do provedor:
+    espaços ou quebra de linha nas pontas, falta do https:// e o nome do bucket no fim."""
+    endpoint = (endpoint or "").strip()
+    if not endpoint:
+        return None
+    if "://" not in endpoint:
+        endpoint = "https://" + endpoint
+    endpoint = endpoint.rstrip("/")
+    if endpoint.endswith("/" + bucket):
+        endpoint = endpoint[: -len(bucket) - 1]
+    return endpoint
+
+
 def criar_armazenamento():
-    bucket = os.getenv("S3_BUCKET")
-    if bucket:
-        return ArmazenamentoS3(bucket, os.getenv("S3_ENDPOINT"), os.getenv("S3_REGIAO"))
-    return ArmazenamentoLocal(BASE / "dados")
+    bucket = (os.getenv("S3_BUCKET") or "").strip()
+    if not bucket:
+        return ArmazenamentoLocal(BASE / "dados")
+    # Chaves com espaço ou quebra de linha no fim fazem a assinatura das requisições falhar
+    for var in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        if os.getenv(var):
+            os.environ[var] = os.environ[var].strip()
+    endpoint = normalizar_endpoint(os.getenv("S3_ENDPOINT"), bucket)
+    try:
+        return ArmazenamentoS3(bucket, endpoint, (os.getenv("S3_REGIAO") or "").strip())
+    except ValueError as e:
+        # O valor não é exibido de propósito: no Actions ele vem de um secret
+        sys.exit(f"S3_ENDPOINT inválido ({e.__class__.__name__}). Ele deve ter o formato "
+                 "https://<id-da-conta>.r2.cloudflarestorage.com, sem espaços.")
 
 
 armazenamento = None  # definido em main()
