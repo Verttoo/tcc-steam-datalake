@@ -85,4 +85,5 @@ Título de trabalho: *Modelagem de um Data Lake com Dados Públicos da Steam par
   O PC não fica ligado 24h, por isso a coleta roda na nuvem; a Oracle Free Tier exigiu CNPJ no cadastro e foi descartada.
 - Repositório: https://github.com/Verttoo/tcc-steam-datalake (público; secrets do bucket R2 `tcc-steam-bronze` no Actions).
   `STEAM_API_KEY` criada e guardada como variável de ambiente do usuário no Windows.
-- Pendente: confirmar a primeira execução da coleta no Actions, confirmar o modelo da proposta com a coordenação/orientador, escrever a proposta.
+- Primeira coleta diária no Actions concluída com sucesso em 03/12/2026 (~20 min).
+- Pendente: acompanhar as execuções agendadas, confirmar o modelo da proposta com a coordenação/orientador, escrever a proposta.
