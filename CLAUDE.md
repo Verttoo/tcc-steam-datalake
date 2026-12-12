@@ -1,14 +1,15 @@
-# TCC: Data Lake Steam para Previsão de Sucesso de Jogos
+# TCC: Data Lakehouse Steam para Previsão de Sucesso de Jogos
 
 TCC do MBA em Data Science e Big Data da UFPR (https://mba-dsbd.inf.ufpr.br/).
 Autor: Everton da Silva Tracz. Entrega final em formato de artigo para congresso.
 
 ## Objetivo
 
-O foco principal é a **modelagem de um data lake completo** com dados públicos da Steam.
+O foco principal é a **modelagem de um data lakehouse completo** com dados públicos da Steam
+(a camada bronze é o data lake de dados brutos; prata e ouro são tabelas Iceberg com catálogo, o lakehouse).
 A previsão do sucesso de um jogo no lançamento é o caso de uso que justifica a arquitetura.
 
-Título de trabalho: *Modelagem de um Data Lake com Dados Públicos da Steam para Previsão do Sucesso de Jogos Digitais*.
+Título de trabalho: *Modelagem de um Data Lakehouse com Dados Públicos da Steam para Previsão do Sucesso de Jogos Digitais*.
 
 ## Prazos
 
@@ -51,15 +52,15 @@ Título de trabalho: *Modelagem de um Data Lake com Dados Públicos da Steam par
 - `store.steampowered.com/appreviewhistogram/<appid>`: contagem de reviews positivas/negativas por mês (`rollups`, desde a primeira review) e por dia nos últimos 30 dias (`recent`). Sem chave. Não traz texto nem autor.
   O endpoint de reviews completas (`appreviews/<appid>?json=1`) redireciona (302) para a home da loja desde 27/11/2026; o notebook verifica se ele voltou.
   Atenção: o histograma começa na primeira review (pode ser acesso antecipado), não na data de lançamento 1.0, e o total não bate exatamente com `recommendations` do appdetails.
-- `ISteamUserStats/GetNumberOfCurrentPlayers`: jogadores agora, **sem histórico** (coletar de hora em hora).
+- `ISteamUserStats/GetNumberOfCurrentPlayers`: jogadores agora, **sem histórico**. Coletado até 3 vezes ao dia (uma por janela de 8 h UTC), só de jogos lançados; a análise usa a média diária.
 - `IStoreService/GetAppList`: catálogo completo. Precisa de chave (`STEAM_API_KEY`).
 - SteamSpy `api.php?request=appdetails`: tags de usuário e faixa de donos. 1 req/s.
 - Busca da loja com `filter=comingsoon`: lista de jogos em breve (HTML dentro de JSON, frágil).
 
 ## Convenções
 
-- Camada bronze: `dados/bronze/<fonte>/dt=<AAAA-MM-DD>/<chave>_<HHMMSS>.json`, resposta guardada sem transformação,
-  com envelope `{coletado_em_utc, chave, resposta}` (no coletor).
+- Camada bronze: `bronze/<fonte>/dt=<AAAA-MM-DD>/<HHMMSS>_parte<NNN>.jsonl` (desde 11/12/2026; antes, um `<chave>_<HHMMSS>.json` por jogo),
+  uma linha por consulta com o envelope `{coletado_em_utc, chave, resposta}` e a resposta sem transformação. Datas em UTC.
 - Nunca commitar a chave da API nem a pasta `dados/`.
 - LGPD: `author.steamid` das reviews é dado pessoal. Descartar ou aplicar hash na camada prata.
 - Código, comentários e documentação em português.
@@ -80,10 +81,16 @@ Título de trabalho: *Modelagem de um Data Lake com Dados Públicos da Steam par
 
 - `explorar_api_steam.ipynb`: notebook de exploração das fontes, executado em 27/11/2026 (saídas em `explorar_api_steam.executado.ipynb`). Só o `GetAppList` não rodou, por falta da `STEAM_API_KEY`.
 - `coletor.py`: coletor (`jogadores`, `em_breve`, `detalhes`, `reviews`, `diaria`). Grava em `dados/` ou, com `S3_BUCKET` definido,
-  num bucket S3 (lista de jogos em `controle/appids.txt`). Sai com código 1 quando uma fonte falha por inteiro.
-- `.github/workflows/coleta.yml`: coleta no GitHub Actions (jogadores de hora em hora, diária às 06:23 UTC), gravando no bucket.
+  num bucket S3. Sai com código 1 quando uma fonte falha por inteiro.
+  - Controle em `controle/jogos.json` (substituiu `appids.txt`): jogo entra pelo "em breve", é marcado como lançado no primeiro dia
+    com `coming_soon = false` e sai do acompanhamento 90 dias depois. SteamSpy a cada 7 dias por jogo; reviews e jogadores só de lançados.
+  - `jogadores` e `diaria` coletam no máximo uma vez por período (janela de 8 h / dia), registrado em `controle/ultimas_execucoes.json`;
+    disparos extras encerram em segundos. `--forcar` ignora essa trava.
+- `.github/workflows/coleta.yml`: coleta no GitHub Actions, gravando no bucket. Disparos de hora em hora (jogadores) e 5 por dia (diária),
+  porque o agendador do GitHub descarta a maioria: na 1ª semana chegaram 2 a 4 de 24 disparos por dia, e a diária atrasou até 17 h.
   O PC não fica ligado 24h, por isso a coleta roda na nuvem; a Oracle Free Tier exigiu CNPJ no cadastro e foi descartada.
 - Repositório: https://github.com/Verttoo/tcc-steam-datalake (público; secrets do bucket R2 `tcc-steam-bronze` no Actions).
   `STEAM_API_KEY` criada e guardada como variável de ambiente do usuário no Windows.
 - Primeira coleta diária no Actions concluída com sucesso em 03/12/2026 (~20 min).
-- Pendente: acompanhar as execuções agendadas, confirmar o modelo da proposta com a coordenação/orientador, escrever a proposta.
+- `proposta/`: proposta de TCC (`proposta.html` → PDF gerado com o Edge em modo headless). Termo adotado: **data lakehouse** (08/12/2026).
+- Pendente: acompanhar as execuções agendadas, revisar e enviar a proposta à UFPR até 12/12, definir orientador.
